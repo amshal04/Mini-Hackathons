@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Post App Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+
+<body class="bg-gray-100 min-h-screen">
+
+<!-- 🔹 Navbar -->
+<nav class="bg-white shadow px-6 py-4 flex justify-between items-center">
+  <div class="flex items-center gap-2">
+    <div class="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold">B</div>
+    <span class="font-semibold text-lg">POST App</span>
+  </div>
+
+  <div class="flex items-center gap-4">
+    <span id="userEmail" class="text-sm text-gray-600"></span>
+    <button id="logoutBtn" class="text-sm text-red-500">Logout</button>
+  </div>
+</nav>
+
+<!-- 🔹 Content -->
+<div class="max-w-7xl mx-auto px-6 py-8">
+  <div class="flex justify-between items-center mb-6">
+    <div>
+      <h1 class="text-2xl font-bold">Welcome back!</h1>
+      <p class="text-gray-500 text-sm">Explore the latest posts</p>
+    </div>
+
+    <button onclick="openCreateModal()"
+      class="bg-black text-white px-4 py-2 rounded text-sm">
+      + Create Post
+    </button>
+  </div>
+
+  <div id="posts" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+</div>
+
+<!-- 🔹 MODAL -->
+<div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center">
+  <div class="bg-white w-full max-w-lg rounded-lg p-6 relative">
+
+    <button onclick="closeModal()" class="absolute top-3 right-4 text-xl">✕</button>
+
+    <h2 id="modalTitle" class="text-xl font-semibold mb-1">Create New Post</h2>
+    <p class="text-sm text-gray-500 mb-4">Share your thoughts</p>
+
+    <input type="hidden" id="editId">
+
+    <input id="title" class="w-full mb-3 p-2 border rounded" placeholder="Post title">
+
+    <input id="image" type="file" class="w-full mb-3 p-2 border rounded" onchange="previewImage(event)">
+
+    <img id="preview" class="hidden h-40 w-full object-cover rounded mb-3">
+
+    <textarea id="content" rows="4"
+      class="w-full p-2 border rounded mb-4"
+      placeholder="Post content..."></textarea>
+
+    <button onclick="submitPost()"
+      class="bg-black text-white px-4 py-2 rounded float-right">
+      Publish
+    </button>
+  </div>
+</div>
+
+<!-- 🔹 SCRIPT -->
+<script type="module">
+import supabase from "./auth/config.js"
+
+let user
+
+/* 🔐 Auth */
+const { data: sessionData } = await supabase.auth.getSession()
+if (!sessionData.session) location.href = "login.html"
+
+user = sessionData.session.user
+userEmail.innerText = user.email
+
+logoutBtn.onclick = async () => {
+  await supabase.auth.signOut()
+  location.href = "login.html"
+}
+
+/* 🔹 Modal Helpers */
+window.openCreateModal = () => {
+  modalTitle.innerText = "Create New Post"
+  editId.value = ""
+  title.value = ""
+  content.value = ""
+  image.value = ""
+  preview.classList.add("hidden")
+  modal.classList.remove("hidden")
+}
+
+window.openEditModal = (post, event) => {
+  event.stopPropagation()
+  modalTitle.innerText = "Edit Post"
+  editId.value = post.id
+  title.value = post.title
+  content.value = post.content
+  preview.src = post.image
+  preview.classList.remove("hidden")
+  modal.classList.remove("hidden")
+}
+
+window.closeModal = () => modal.classList.add("hidden")
+
+/* 🖼 Image Preview */
+window.previewImage = (e) => {
+  if (!e.target.files[0]) return
+  preview.src = URL.createObjectURL(e.target.files[0])
+  preview.classList.remove("hidden")
+}
+
+/* 🔹 CREATE / UPDATE */
+window.submitPost = async () => {
+  const id = editId.value
+  const file = image.files[0]
+  let imageUrl = preview.src || null
+
+  if (file) {
+    const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_")
+    const fileName = `${Date.now()}-${safeName}`
+
+    const { error } = await supabase.storage
+      .from("post-images")
+      .upload(fileName, file)
+
+    if (error) {
+      Swal.fire(error.message)
+      return
+    }
+
+    imageUrl = supabase.storage
+      .from("post-images")
+      .getPublicUrl(fileName).data.publicUrl
+  }
+
+  if (!title.value || !content.value) {
+    Swal.fire("Title & Content required")
+    return
+  }
+
+  if (id) {
+    await supabase.from("posts").update({
+      title: title.value,
+      content: content.value,
+      ...(imageUrl && { image: imageUrl })
+    }).eq("id", id)
+    Swal.fire("Post Updated")
+  } else {
+    await supabase.from("posts").insert({
+      title: title.value,
+      content: content.value,
+      image: imageUrl,
+      user_id: user.id,
+      author: user.email
+    })
+    Swal.fire("Post Created")
+  }
+
+  closeModal()
+  getPosts()
+}
+
+/* 🔹 READ POSTS */
+async function getPosts() {
+  const { data } = await supabase
+    .from("posts")
+    .select("*")
+    .order("created_at", { ascending: false })
+
+  posts.innerHTML = ""
+
+  data.forEach(post => {
+    posts.innerHTML += `
+<div class="post-card bg-white rounded-lg shadow cursor-pointer hover:shadow-lg transition"
+     data-id="${post.id}">
+  <img src="${post.image || 'https://via.placeholder.com/400'}"
+       class="h-48 w-full object-cover rounded-t-lg">
+
+  <div class="p-4">
+    <h3 class="font-semibold text-lg">${post.title}</h3>
+    <p class="text-sm text-gray-600 mb-2">${post.content}</p>
+
+    ${
+      post.user_id === user.id
+        ? `
+<button onclick='openEditModal(${JSON.stringify(post)}, event)'
+ class="text-blue-500 text-sm mr-3">Edit</button>
+
+<button onclick="deletePost('${post.id}', event)"
+ class="text-red-500 text-sm">Delete</button>
+`
+        : ""
+    }
+  </div>
+</div>`
+  })
+}
+
+/* 🔹 DELETE */
+window.deletePost = async (id, event) => {
+  event.stopPropagation()
+
+  const res = await Swal.fire({
+    title: "Delete post?",
+    icon: "warning",
+    showCancelButton: true
+  })
+
+  if (res.isConfirmed) {
+    await supabase.from("posts").delete().eq("id", id)
+    Swal.fire("Deleted")
+    getPosts()
+  }
+}
+
+/* 🔹 CARD CLICK → DETAIL PAGE */
+posts.addEventListener("click", (e) => {
+  if (e.target.closest("button")) return
+
+  const card = e.target.closest(".post-card")
+  if (!card) return
+
+  const id = card.dataset.id
+  window.location.href = `postDetail.html?id=${id}`
+})
+
+getPosts()
+</script>
+
+</body>
+</html>

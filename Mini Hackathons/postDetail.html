@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Post Details</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+
+<body class="bg-gray-100 min-h-screen">
+
+<!-- 🔹 Navbar -->
+<nav class="bg-white shadow px-6 py-4 flex justify-between items-center">
+  <div class="flex items-center gap-2">
+    <div class="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold">B</div>
+    <span class="font-semibold text-lg">POST App</span>
+  </div>
+
+  <button onclick="history.back()" class="text-sm text-blue-600">
+    ← Back
+  </button>
+</nav>
+
+<!-- 🔹 Content -->
+<div class="max-w-4xl mx-auto px-6 py-8">
+
+  <div id="postCard" class="bg-white rounded-lg shadow hidden">
+
+    <img id="postImage" class="w-full h-80 object-cover rounded-t-lg">
+
+    <div class="p-6">
+      <h1 id="postTitle" class="text-2xl font-bold mb-2"></h1>
+
+      <div class="text-sm text-gray-500 mb-4">
+        By <span id="postAuthor"></span> •
+        <span id="postDate"></span>
+      </div>
+
+      <p id="postContent" class="text-gray-700 leading-relaxed"></p>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+import supabase from "./auth/config.js"
+
+/* 🔹 Get ID from URL */
+const params = new URLSearchParams(window.location.search)
+const postId = params.get("id")
+
+if (!postId) {
+  Swal.fire("Invalid Post")
+  history.back()
+}
+
+/* 🔹 Fetch Single Post */
+async function getPost() {
+  const { data, error } = await supabase
+    .from("posts")
+    .select("*")
+    .eq("id", postId)
+    .single()
+
+  if (error || !data) {
+    Swal.fire("Post not found")
+    return
+  }
+
+  postImage.src = data.image || "https://via.placeholder.com/800x400"
+  postTitle.innerText = data.title
+  postContent.innerText = data.content
+  postAuthor.innerText = data.author || "Anonymous"
+
+  const date = new Date(data.created_at)
+  postDate.innerText = date.toDateString()
+
+  postCard.classList.remove("hidden")
+}
+
+getPost()
+</script>
+
+</body>
+</html>
